@@ -138,7 +138,7 @@ No modules.
 | Name | Description |
 |------|-------------|
 | <a name="output_bucket"></a> [bucket](#output\_bucket) | Name of the created object storage bucket. |
-| <a name="output_cors"></a> [cors](#output\_cors) | CORS configuration applied to the bucket, if any. |
+| <a name="output_cors"></a> [cors](#output\_cors) | CORS configuration applied to the bucket, help application or website load objects this bucket, if any. |
 | <a name="output_lock"></a> [lock](#output\_lock) | Whether object lock is enabled for this bucket. |
 | <a name="output_policy"></a> [policy](#output\_policy) | Bucket policy document applied to the bucket, if any. |
 | <a name="output_region"></a> [region](#output\_region) | The region where the bucket is located. |
