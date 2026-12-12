@@ -1,5 +1,16 @@
 # Changelog
 
+All notable changes to this project will be documented in this file.
+
+## [1.1.0](https://github.com/terraform-magalu-cloud/terraform-mgc-object-storage/compare/v1.0.0...v1.1.0) (2026-12-12)
+
+
+### Features
+
+* add workflow_dispatch and improve git checkout resilience in CI workflows ([aff1831](https://github.com/terraform-magalu-cloud/terraform-mgc-object-storage/commit/aff183143c8b9ffe842c0b4125920e2b8dd4d929))
+
+# Changelog
+
 ## 1.0.0 (2026-12-12)
 
 
