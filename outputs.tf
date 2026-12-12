@@ -29,6 +29,6 @@ output "policy" {
 }
 
 output "cors" {
-  description = "CORS configuration applied to the bucket, if any."
+  description = "CORS configuration applied to the bucket, help application or website load objects this bucket, if any."
   value       = try(mgc_object_storage_buckets.this[0].cors, null)
 }
