@@ -1,5 +1,5 @@
 variable "create" {
-  description = "Controls if the object storage bucket and its managed objects should be created."
+  description = "Controls if the object storage bucket should be created."
   type        = bool
   default     = true
 }
@@ -84,7 +84,7 @@ variable "policy_id" {
 }
 
 variable "owner_tenant_id" {
-  description = "Optional Magalu Cloud owner Tenant UUID (from 'mgc auth tenant list'). When set together with 'policy_statements', automatically prepends an Allow s3:* statement for the owner tenant so you do not lose access to the bucket (required on MGC when combining bucket policy with CORS/objects/destroy)."
+  description = "Optional Magalu Cloud owner Tenant UUID (from 'mgc auth tenant list'). When set together with 'policy_statements', automatically prepends an Allow s3:* statement for the owner tenant so you do not lose access to the bucket (required on MGC when combining bucket policy with CORS or subsequent updates/destroy). Cannot be combined with raw 'policy'."
   type        = string
   default     = null
 
@@ -92,10 +92,15 @@ variable "owner_tenant_id" {
     condition     = var.owner_tenant_id == null ? true : can(regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$", var.owner_tenant_id))
     error_message = "Variable 'owner_tenant_id' must be a valid UUID (run 'mgc auth tenant list' to find it)."
   }
+
+  validation {
+    condition     = var.owner_tenant_id == null || var.policy == null
+    error_message = "Variable 'owner_tenant_id' only applies to 'policy_statements' and cannot be combined with raw 'policy'. Include the owner tenant statement directly inside 'policy' instead."
+  }
 }
 
 variable "policy_statements" {
-  description = "Structured list of bucket policy statements used to safely generate the policy JSON. Mutually exclusive with 'policy'. If 'resources' is omitted, defaults to [bucket, \"bucket/*\"]."
+  description = "Structured list of bucket policy statements used to safely generate the policy JSON. Mutually exclusive with 'policy'. If 'resources' is omitted, defaults to [bucket, \"bucket/*\"]. On Magalu Cloud, set 'owner_tenant_id' (or include an explicit owner Allow s3:* statement) to avoid locking out the bucket owner."
   type = list(object({
     sid       = optional(string)
     effect    = string
@@ -128,7 +133,7 @@ variable "policy_statements" {
 }
 
 variable "cors" {
-  description = "Single CORS rule configuration for the bucket (provider v0.56.0 supports only one rule). All 5 fields are populated with safe defaults to avoid unknown-value errors on create and [] vs null drift."
+  description = "Single CORS rule configuration for the bucket (provider v0.56.0 supports only one rule). HTTP methods are normalized to uppercase, and all 5 fields receive safe non-empty defaults to avoid unknown-value errors on create and [] vs null drift."
   type = object({
     allowed_methods = list(string)
     allowed_origins = list(string)
@@ -168,43 +173,5 @@ variable "cors" {
   validation {
     condition     = var.cors == null ? true : var.cors.max_age_seconds >= 0
     error_message = "CORS 'max_age_seconds' must be greater than or equal to 0."
-  }
-}
-
-variable "objects" {
-  description = "Optional map of objects to manage inside the bucket using 'mgc_object_storage_objects'. Each entry must define either 'content' or 'source' (not both)."
-  type = map(object({
-    key                           = optional(string)
-    content                       = optional(string)
-    source                        = optional(string)
-    content_type                  = optional(string)
-    object_lock_retain_until_date = optional(string)
-  }))
-  default = {}
-
-  validation {
-    condition = alltrue([
-      for k, v in var.objects : (
-        (v.content != null && v.content != "" ? 1 : 0) +
-        (v.source != null && v.source != "" ? 1 : 0)
-      ) == 1
-    ])
-    error_message = "Each object in 'objects' must specify exactly one of 'content' or 'source' (non-empty)."
-  }
-
-  validation {
-    condition = alltrue([
-      for k, v in var.objects : v.object_lock_retain_until_date == null ? true : (
-        can(regex("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|[+-]\\d{2}:\\d{2})$", v.object_lock_retain_until_date))
-      )
-    ])
-    error_message = "Object 'object_lock_retain_until_date' must be in RFC3339 format (e.g., '2027-12-31T23:59:59Z')."
-  }
-
-  validation {
-    condition = alltrue([
-      for k, v in var.objects : v.object_lock_retain_until_date == null || var.lock
-    ])
-    error_message = "Object 'object_lock_retain_until_date' requires bucket 'lock = true'."
   }
 }

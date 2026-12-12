@@ -32,16 +32,3 @@ output "cors" {
   description = "CORS configuration applied to the bucket, if any."
   value       = try(mgc_object_storage_buckets.this[0].cors, null)
 }
-
-output "objects" {
-  description = "Map of managed objects created inside the bucket with their metadata."
-  value = {
-    for k, obj in mgc_object_storage_objects.this : k => {
-      key           = obj.key
-      etag          = obj.etag
-      size          = obj.size
-      last_modified = obj.last_modified
-      content_type  = obj.content_type
-    }
-  }
-}

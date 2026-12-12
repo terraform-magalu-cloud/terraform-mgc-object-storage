@@ -38,7 +38,6 @@ No resources.
 | <a name="output_bucket"></a> [bucket](#output\_bucket) | Name of the created bucket. |
 | <a name="output_cors"></a> [cors](#output\_cors) | CORS configuration applied. |
 | <a name="output_lock"></a> [lock](#output\_lock) | Whether object lock is enabled. |
-| <a name="output_objects"></a> [objects](#output\_objects) | Managed objects created in the bucket. |
 | <a name="output_policy"></a> [policy](#output\_policy) | Bucket policy JSON applied. |
 | <a name="output_region"></a> [region](#output\_region) | Region where the bucket is located. |
 | <a name="output_url"></a> [url](#output\_url) | URL endpoint of the created bucket. |

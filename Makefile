@@ -123,7 +123,7 @@ clean: ## Limpa arquivos de cache (.terraform), locks e estados locais
 	find . -type f -name "*.tfstate" -delete
 	find . -type f -name "*.tfstate.backup" -delete
 
-pre-commit: ## Executa pre-commit hooks (ignorando examples/invalid-antipatterns)
+pre-commit: ## Executa pre-commit hooks
 	@echo "Executando pre-commit hooks..."
 	pre-commit run --all-files
 

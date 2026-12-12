@@ -32,8 +32,3 @@ output "cors" {
   description = "CORS configuration applied."
   value       = module.complete_bucket.cors
 }
-
-output "objects" {
-  description = "Managed objects created in the bucket."
-  value       = module.complete_bucket.objects
-}

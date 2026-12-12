@@ -61,6 +61,29 @@ run "reject_invalid_owner_tenant_id" {
   ]
 }
 
+run "reject_owner_tenant_id_with_raw_policy" {
+  command = plan
+
+  variables {
+    owner_tenant_id = "123e4567-e89b-12d3-a456-426614174000"
+    policy = jsonencode({
+      Version = "2012-10-17"
+      Statement = [
+        {
+          Effect    = "Allow"
+          Principal = "*"
+          Action    = ["s3:GetObject"]
+          Resource  = ["mgc-policy-cors-test/*"]
+        }
+      ]
+    })
+  }
+
+  expect_failures = [
+    var.owner_tenant_id,
+  ]
+}
+
 # 2. Valid raw policy JSON
 run "verify_raw_policy_valid" {
   command = plan
@@ -216,15 +239,20 @@ run "reject_policy_statement_invalid_effect" {
   ]
 }
 
-# 9. CORS with safe defaults populates all 5 fields
+# 9. CORS with safe defaults populates all 5 fields and normalizes methods to uppercase
 run "verify_cors_with_safe_defaults" {
   command = plan
 
   variables {
     cors = {
-      allowed_methods = ["GET", "HEAD"]
+      allowed_methods = ["get", "head"]
       allowed_origins = ["https://app.example.com"]
     }
+  }
+
+  assert {
+    condition     = mgc_object_storage_buckets.this[0].cors.allowed_methods == tolist(["GET", "HEAD"])
+    error_message = "CORS allowed_methods should be normalized to uppercase."
   }
 
   assert {
