@@ -1,0 +1,241 @@
+name: Telegram Notification
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag da release (ex: v1.0.0 ou latest para a última)'
+        required: false
+        default: 'latest'
+  release:
+    types: [published]
+  workflow_run:
+    workflows: ["Release"]
+    types:
+      - completed
+
+permissions:
+  contents: read
+
+jobs:
+  notify:
+    name: Send Telegram Message
+    if: >
+      github.event_name == 'release' ||
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Prepare Release Info
+        id: prep
+        run: |
+          python3 - <<'PYEOF'
+          import datetime
+          import html
+          import json
+          import os
+          import re
+          import urllib.request
+
+          SECTION_ICONS = {
+              "features": "✨",
+              "bug fixes": "🐛",
+              "performance improvements": "⚡",
+              "documentation": "📚",
+              "code refactoring": "♻️",
+              "refactoring": "♻️",
+              "tests": "🧪",
+              "continuous integration": "⚙️",
+              "build system": "🏗️",
+              "reverts": "⏪",
+              "breaking changes": "💥",
+          }
+
+          def md_inline_to_telegram_html(text: str) -> str:
+              """Convert inline Markdown (links, code, bold) safely to Telegram HTML."""
+              tokens = []
+
+              def stash(fragment: str) -> str:
+                  idx = len(tokens)
+                  tokens.append(fragment)
+                  return f"\x00T{idx}\x00"
+
+              # 1. Extract inline code `...`
+              def repl_code(m: re.Match) -> str:
+                  return stash(f"<code>{html.escape(m.group(1))}</code>")
+
+              text = re.sub(r"`([^`]+)`", repl_code, text)
+
+              # 2. Extract Markdown links [label](https://...)
+              def repl_link(m: re.Match) -> str:
+                  label = html.escape(m.group(1))
+                  url = html.escape(m.group(2), quote=True)
+                  return stash(f'<a href="{url}">{label}</a>')
+
+              text = re.sub(r"\[([^\]]+)\]\((https?://[^)\s]+)\)", repl_link, text)
+
+              # 3. Escape remaining text safely
+              text = html.escape(text)
+
+              # 4. Bold **...**
+              text = re.sub(r"\*\*([^*]+)\*\*", r"<b>\1</b>", text)
+
+              # 5. Restore stashed HTML fragments
+              for idx, frag in enumerate(tokens):
+                  text = text.replace(f"\x00T{idx}\x00", frag)
+
+              return text
+
+          def format_release_notes(raw: str, max_chars: int = 2200) -> str:
+              if not raw.strip():
+                  return "Sem notas de release informadas."
+
+              out_lines = []
+              for line in raw.splitlines():
+                  s = line.strip()
+                  if not s:
+                      if out_lines and out_lines[-1] != "":
+                          out_lines.append("")
+                      continue
+
+                  # Skip redundant top-level version header (e.g. "## 1.0.0 (2026-12-12)" or "# [1.0.0](...)")
+                  if re.match(r"^#{1,2}\s+\[?v?\d+\.\d+\.\d+", s):
+                      continue
+
+                  # Section heading: ### Features
+                  m_h3 = re.match(r"^#{3,}\s+(.+)$", s)
+                  if m_h3:
+                      title = m_h3.group(1).strip()
+                      icon = SECTION_ICONS.get(title.lower(), "📌")
+                      if out_lines and out_lines[-1] != "":
+                          out_lines.append("")
+                      out_lines.append(f"{icon} <b>{html.escape(title)}</b>")
+                      continue
+
+                  # Bullet item: * ... or - ...
+                  m_li = re.match(r"^[\*\-]\s+(.+)$", s)
+                  if m_li:
+                      item = md_inline_to_telegram_html(m_li.group(1).strip())
+                      out_lines.append(f"• {item}")
+                      continue
+
+                  out_lines.append(md_inline_to_telegram_html(s))
+
+              while out_lines and out_lines[-1] == "":
+                  out_lines.pop()
+
+              if not out_lines:
+                  return "Sem notas de release informadas."
+
+              # Safe line-by-line truncation (never breaks HTML tags)
+              result = []
+              total = 0
+              truncated = False
+              for line in out_lines:
+                  add_len = len(line) + (1 if result else 0)
+                  if total + add_len > max_chars:
+                      truncated = True
+                      break
+                  result.append(line)
+                  total += add_len
+
+              if truncated:
+                  if result and result[-1] != "":
+                      result.append("")
+                  result.append("<i>... veja a lista completa no link abaixo.</i>")
+
+              return "\n".join(result)
+
+          token = os.environ.get("GITHUB_TOKEN", "")
+          repo = os.environ.get("GITHUB_REPOSITORY", "")
+          event_name = os.environ.get("GITHUB_EVENT_NAME", "")
+          tag_input = os.environ.get("INPUT_TAG", "").strip()
+
+          event_path = os.environ.get("GITHUB_EVENT_PATH")
+          event_data = {}
+          if event_path and os.path.exists(event_path):
+              with open(event_path, encoding="utf-8") as f:
+                  event_data = json.load(f)
+
+          release = event_data.get("release")
+
+          if not release and repo:
+              api_base = os.environ.get("GITHUB_API_URL", "https://api.github.com")
+              if tag_input and tag_input != "latest":
+                  url = f"{api_base}/repos/{repo}/releases/tags/{tag_input}"
+              else:
+                  url = f"{api_base}/repos/{repo}/releases/latest"
+
+              req = urllib.request.Request(url)
+              if token:
+                  req.add_header("Authorization", f"Bearer {token}")
+              req.add_header("Accept", "application/vnd.github+json")
+              req.add_header("User-Agent", "GitHubActions-Telegram")
+              try:
+                  with urllib.request.urlopen(req) as resp:
+                      release = json.loads(resp.read().decode("utf-8"))
+              except Exception as e:
+                  print(f"Warning: could not fetch release from API: {e}")
+
+          should_notify = True
+          if event_name == "workflow_run":
+              # Avoid re-notifying an old release when Release workflow finished with no new version
+              published_at = (release or {}).get("published_at")
+              if not published_at:
+                  should_notify = False
+              else:
+                  pub_dt = datetime.datetime.fromisoformat(published_at.replace("Z", "+00:00"))
+                  age_seconds = (datetime.datetime.now(datetime.timezone.utc) - pub_dt).total_seconds()
+                  if age_seconds > 900:
+                      print(f"Skipping notification: latest release was published {int(age_seconds)}s ago.")
+                      should_notify = False
+
+          if release:
+              tag = release.get("tag_name") or tag_input or "v1.0.0"
+              html_url = release.get("html_url") or f"https://github.com/{repo}/releases/tag/{tag}"
+              author_info = release.get("author") or {}
+              author_name = author_info.get("login") or os.environ.get("GITHUB_ACTOR", "github-actions")
+              author_url = author_info.get("html_url") or f"https://github.com/{author_name}"
+              raw_body = (release.get("body") or "").strip()
+          else:
+              tag = tag_input or "v1.0.0"
+              html_url = f"https://github.com/{repo}/releases"
+              author_name = os.environ.get("GITHUB_ACTOR", "github-actions")
+              author_url = f"https://github.com/{author_name}"
+              raw_body = ""
+
+          formatted_notes = format_release_notes(raw_body)
+
+          output_path = os.environ.get("GITHUB_OUTPUT")
+          if output_path:
+              with open(output_path, "a", encoding="utf-8") as f:
+                  f.write(f"should_notify={'true' if should_notify else 'false'}\n")
+                  f.write(f"tag={tag}\n")
+                  f.write(f"html_url={html_url}\n")
+                  f.write(f"author_name={author_name}\n")
+                  f.write(f"author_url={author_url}\n")
+                  f.write("notes<<EOF\n" + formatted_notes + "\nEOF\n")
+          PYEOF
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+
+      - name: Notify Telegram
+        if: steps.prep.outputs.should_notify == 'true'
+        uses: appleboy/telegram-action@v1.0.1
+        with:
+          to: ${{ secrets.TELEGRAM_TO }}
+          token: ${{ secrets.TELEGRAM_TOKEN }}
+          format: html
+          disable_web_page_preview: true
+          message: |
+            🚀 <b>NOVA VERSÃO PUBLICADA!</b>
+
+            📦 <b>Projeto:</b> <code>${{ github.repository }}</code>
+            🏷️ <b>Versão:</b> <code>${{ steps.prep.outputs.tag }}</code>
+            👤 <b>Autor:</b> <a href="${{ steps.prep.outputs.author_url }}">${{ steps.prep.outputs.author_name }}</a>
+
+            📝 <b>O que há de novo:</b>
+            <blockquote>${{ steps.prep.outputs.notes }}</blockquote>
+
+            🔗 <a href="${{ steps.prep.outputs.html_url }}">Visualizar Release completa no GitHub</a>

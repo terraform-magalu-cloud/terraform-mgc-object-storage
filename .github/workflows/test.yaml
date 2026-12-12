@@ -1,0 +1,47 @@
+name: Terraform Tests
+
+on:
+  push:
+    branches:
+      - main
+      - develop
+      - feat/**
+  pull_request:
+    branches:
+      - main
+      - develop
+
+jobs:
+  test:
+    name: Run Terraform Test (${{ matrix.terraform_version }})
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        terraform_version: ["1.11.1", "latest"]
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ matrix.terraform_version }}
+
+      - name: Terraform Format Check
+        run: terraform fmt -check -recursive
+
+      - name: Terraform Init & Validate (Root)
+        run: |
+          terraform init -upgrade
+          terraform validate
+
+      - name: Terraform Validate (Examples)
+        run: |
+          for dir in examples/default examples/complete; do
+            echo "Validating ${dir}..."
+            (cd "${dir}" && terraform init -upgrade && terraform validate)
+          done
+
+      - name: Run Native Terraform Tests
+        run: terraform test
