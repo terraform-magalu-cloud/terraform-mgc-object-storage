@@ -134,6 +134,6 @@ update-badges: ## Atualiza badges de versão em docs/.header.md a partir de vers
 docs: update-badges ## Gera documentação README.md no módulo raiz e nos exemplos com terraform-docs
 	@echo "Gerando documentação com terraform-docs..."
 	terraform-docs .
-	@python3 -c 'for p in ["README.md"]: (lambda f: f.write(b"\n") if not open(p, "rb").read().endswith(b"\n") else None)(open(p, "ab"))'
 	@if [ -d "$(DIR)" ]; then cd $(DIR) && terraform-docs markdown table --output-file README.md . && cd -; fi
 	@if [ -d "$(DIR2)" ]; then cd $(DIR2) && terraform-docs markdown table --output-file README.md . && cd -; fi
+	@python3 -c 'import os; [open(p, "ab").write(b"\n") for p in ["README.md", "$(DIR)/README.md", "$(DIR2)/README.md"] if os.path.isfile(p) and not open(p, "rb").read().endswith(b"\n")]'
